@@ -62,7 +62,8 @@ final class StatusBarController: NSObject {
         menu.addItem(monitoringMenuItem)
 
         // Tracking info
-        trackingMenuItem = NSMenuItem(title: "\(AppStore.shared.monitoredApps.count) apps monitored", action: nil, keyEquivalent: "")
+        let count = AppStore.shared.monitoredApps.count
+        trackingMenuItem = NSMenuItem(title: "\(count) apps monitored", action: nil, keyEquivalent: "")
         trackingMenuItem.isEnabled = false
         menu.addItem(trackingMenuItem)
 

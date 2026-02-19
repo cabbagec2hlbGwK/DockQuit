@@ -36,116 +36,100 @@ final class MonitorEngine {
     }
 
     func toggle() {
-        if isMonitoring {
-            stop()
-        } else {
-            start()
-        }
+        if isMonitoring { stop() } else { start() }
     }
 
     // MARK: - Core Logic
 
     func performCheck() {
-        let runningApps = NSWorkspace.shared.runningApplications
+        let runningByBundleID = buildRunningAppsLookup()
         let now = Date()
-
-        // Build a lookup of running apps by bundle ID
-        let runningByBundleID: [String: NSRunningApplication] = {
-            var dict: [String: NSRunningApplication] = [:]
-            for app in runningApps where app.activationPolicy == .regular {
-                if let bid = app.bundleIdentifier {
-                    dict[bid] = app
-                }
-            }
-            return dict
-        }()
-
         var appsToQuit: [(AppEntry, NSRunningApplication)] = []
 
         for entry in store.monitoredApps {
-            let bid = entry.bundleIdentifier
-
-            guard let runningApp = runningByBundleID[bid] else {
-                // App is not running
-                store.windowlessTimestamps.removeValue(forKey: bid)
-                DispatchQueue.main.async {
-                    self.store.appStatuses[bid] = AppStore.AppStatus(
-                        state: .notRunning, timeRemaining: nil
-                    )
-                }
-                continue
-            }
-
-            let windowCount = windowCount(for: runningApp)
-
-            if windowCount == 0 {
-                // No windows — start or continue timing
-                if store.windowlessTimestamps[bid] == nil {
-                    store.windowlessTimestamps[bid] = now
-                }
-
-                let elapsed = now.timeIntervalSince(store.windowlessTimestamps[bid]!)
-                let timeoutSeconds = TimeInterval(store.timeoutMinutes * 60)
-                let remaining = timeoutSeconds - elapsed
-
-                if remaining <= 0 {
-                    appsToQuit.append((entry, runningApp))
-                    DispatchQueue.main.async {
-                        self.store.appStatuses[bid] = AppStore.AppStatus(
-                            state: .quitting, timeRemaining: 0
-                        )
-                    }
-                } else {
-                    DispatchQueue.main.async {
-                        self.store.appStatuses[bid] = AppStore.AppStatus(
-                            state: .windowless, timeRemaining: remaining
-                        )
-                    }
-                }
-            } else {
-                // Has windows — clear tracking
-                store.windowlessTimestamps.removeValue(forKey: bid)
-                DispatchQueue.main.async {
-                    self.store.appStatuses[bid] = AppStore.AppStatus(
-                        state: .hasWindows, timeRemaining: nil
-                    )
-                }
+            if let app = evaluate(entry: entry, runningByBundleID: runningByBundleID, now: now) {
+                appsToQuit.append(app)
             }
         }
+        quitApps(appsToQuit)
+    }
 
-        // Quit apps that exceeded the timeout
-        for (entry, runningApp) in appsToQuit {
-            // Safety check: verify window count one last time before quitting
-            // to prevent race conditions (e.g. user just opened a window)
-            let lastSecondWindowCount = windowCount(for: runningApp)
-            if lastSecondWindowCount != 0 {
-                print("[DockQuit] Aborted quit of '\(entry.displayName)' - windows detected")
-                // Reset tracking for this app so it doesn't get quit next tick
-                store.windowlessTimestamps.removeValue(forKey: entry.bundleIdentifier)
-                DispatchQueue.main.async {
-                    self.store.appStatuses[entry.bundleIdentifier] = AppStore.AppStatus(
-                        state: .hasWindows, timeRemaining: nil
-                    )
-                }
+    // MARK: - Helpers
+
+    private func buildRunningAppsLookup() -> [String: NSRunningApplication] {
+        var dict: [String: NSRunningApplication] = [:]
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+            if let bid = app.bundleIdentifier { dict[bid] = app }
+        }
+        return dict
+    }
+
+    // swiftlint:disable:next cyclomatic_complexity
+    private func evaluate(
+        entry: AppEntry,
+        runningByBundleID: [String: NSRunningApplication],
+        now: Date
+    ) -> (AppEntry, NSRunningApplication)? {
+        let bid = entry.bundleIdentifier
+
+        guard let runningApp = runningByBundleID[bid] else {
+            store.windowlessTimestamps.removeValue(forKey: bid)
+            setStatus(.init(state: .notRunning, timeRemaining: nil), for: bid)
+            return nil
+        }
+
+        let windows = windowCount(for: runningApp)
+
+        if windows == 0 {
+            if store.windowlessTimestamps[bid] == nil {
+                store.windowlessTimestamps[bid] = now
+            }
+            let elapsed = now.timeIntervalSince(store.windowlessTimestamps[bid]!)
+            let timeout = TimeInterval(store.timeoutMinutes * 60)
+            let remaining = timeout - elapsed
+
+            if remaining <= 0 {
+                setStatus(.init(state: .quitting, timeRemaining: 0), for: bid)
+                return (entry, runningApp)
+            } else {
+                setStatus(.init(state: .windowless, timeRemaining: remaining), for: bid)
+            }
+        } else {
+            store.windowlessTimestamps.removeValue(forKey: bid)
+            setStatus(.init(state: .hasWindows, timeRemaining: nil), for: bid)
+        }
+        return nil
+    }
+
+    private func quitApps(_ apps: [(AppEntry, NSRunningApplication)]) {
+        for (entry, runningApp) in apps {
+            let bid = entry.bundleIdentifier
+            // Safety check: re-verify before quitting to prevent race conditions
+            guard windowCount(for: runningApp) == 0 else {
+                print("[DockQuit] Aborted quit of '\(entry.displayName)' — windows detected")
+                store.windowlessTimestamps.removeValue(forKey: bid)
+                setStatus(.init(state: .hasWindows, timeRemaining: nil), for: bid)
                 continue
             }
-
-            let success = runningApp.terminate()
-            if success {
-                store.windowlessTimestamps.removeValue(forKey: entry.bundleIdentifier)
+            if runningApp.terminate() {
                 print("[DockQuit] Quit '\(entry.displayName)'")
             } else {
-                // Try force terminate as fallback
                 runningApp.forceTerminate()
-                store.windowlessTimestamps.removeValue(forKey: entry.bundleIdentifier)
                 print("[DockQuit] Force-quit '\(entry.displayName)'")
             }
+            store.windowlessTimestamps.removeValue(forKey: bid)
+        }
+    }
+
+    private func setStatus(_ status: AppStatus, for bundleID: String) {
+        DispatchQueue.main.async {
+            self.store.appStatuses[bundleID] = status
         }
     }
 
     // MARK: - Window Counting via Accessibility API
 
-    /// Count the number of windows for a running application using AXUIElement.
+    /// Count the number of visible (non-minimized) windows for a running application.
     private func windowCount(for app: NSRunningApplication) -> Int {
         let axApp = AXUIElementCreateApplication(app.processIdentifier)
 
@@ -156,26 +140,18 @@ final class MonitorEngine {
             return -1 // Could not query — treat as unknown
         }
 
-        // Count only non-minimized windows
         var visibleCount = 0
         for window in windows {
             var minimized: CFTypeRef?
             let minResult = AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &minimized)
+            if minResult == .success, let isMinimized = minimized as? Bool, isMinimized { continue }
 
-            if minResult == .success, let isMinimized = minimized as? Bool, isMinimized {
-                continue // Skip minimized windows
-            }
-
-            // Also skip windows with empty or no title (often hidden system windows)
             var titleRef: CFTypeRef?
             let titleResult = AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &titleRef)
-            if titleResult == .success, let title = titleRef as? String, title.isEmpty {
-                continue
-            }
+            if titleResult == .success, let title = titleRef as? String, title.isEmpty { continue }
 
             visibleCount += 1
         }
-
         return visibleCount
     }
 }

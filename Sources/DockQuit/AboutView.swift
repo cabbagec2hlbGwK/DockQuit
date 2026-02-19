@@ -3,7 +3,7 @@ import SwiftUI
 /// A clean, modern "About" window showing app info, author, and license.
 struct AboutView: View {
     @Environment(\.openURL) var openURL
-    
+
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
     }
@@ -42,7 +42,7 @@ struct AboutView: View {
             VStack(spacing: 4) {
                 Text("Created by Asher James")
                     .font(.headline)
-                
+
                 Text("Copyright © 2026 Asher James")
                     .font(.caption)
                     .foregroundStyle(.secondary)

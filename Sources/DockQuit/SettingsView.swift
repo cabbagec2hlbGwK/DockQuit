@@ -183,7 +183,7 @@ struct SettingsView: View {
         }
     }
 
-    private func statusColor(_ state: AppStore.AppStatus.State) -> Color {
+    private func statusColor(_ state: AppStatus.State) -> Color {
         switch state {
         case .notRunning: return .gray
         case .hasWindows: return .green

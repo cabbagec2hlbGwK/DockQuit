@@ -1,6 +1,20 @@
 import Foundation
 import AppKit
 import Combine
+import ServiceManagement
+
+
+/// Runtime status of a monitored app shown in the UI.
+struct AppStatus {
+    enum State: String {
+        case notRunning = "Not Running"
+        case hasWindows = "Has Windows"
+        case windowless = "Windowless"
+        case quitting = "Quitting…"
+    }
+    let state: State
+    let timeRemaining: TimeInterval? // seconds until quit, nil if not applicable
+}
 
 /// Observable store that manages the list of monitored apps and runtime tracking state.
 final class AppStore: ObservableObject {
@@ -34,17 +48,6 @@ final class AppStore: ObservableObject {
 
     /// Runtime state: current status of each tracked app for display.
     @Published var appStatuses: [String: AppStatus] = [:]
-
-    struct AppStatus {
-        enum State: String {
-            case notRunning = "Not Running"
-            case hasWindows = "Has Windows"
-            case windowless = "Windowless"
-            case quitting = "Quitting…"
-        }
-        let state: State
-        let timeRemaining: TimeInterval? // seconds until quit, nil if not applicable
-    }
 
     private init() {
         load()
@@ -155,10 +158,8 @@ final class AppStore: ObservableObject {
             ("Sublime Text", "com.sublimetext.4"),
             ("Visual Studio Code", "com.microsoft.VSCode"),
             ("VLC", "org.videolan.vlc"),
-            ("WhatsApp", "net.whatsapp.WhatsApp"),
+            ("WhatsApp", "net.whatsapp.WhatsApp")
         ]
         return appNames.map { AppEntry(bundleIdentifier: $1, displayName: $0) }
     }()
 }
-
-import ServiceManagement
