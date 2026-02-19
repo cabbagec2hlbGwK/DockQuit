@@ -1,0 +1,30 @@
+# Swift / SPM
+.build/
+.swiftpm/
+*.o
+*.d
+
+# App bundle (built locally via Makefile)
+*.app/
+
+# DMG output
+*.dmg
+dmg-staging/
+
+# Xcode
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+*.xcuserstate
+DerivedData/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+
+# Editors
+.vscode/
+*.swp
+*~
