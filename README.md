@@ -1,4 +1,5 @@
 # DockQuit
+[![Build & Release](https://github.com/cabbagec2hlbGwK/DockQuit/actions/workflows/release.yml/badge.svg)](https://github.com/cabbagec2hlbGwK/DockQuit/actions/workflows/release.yml)
 
 **DockQuit** is a native macOS status bar application that automatically quits apps running in the background with no open windows. It helps keep your Mac clean and performant by ensuring unused apps don't linger in the Dock.
 
