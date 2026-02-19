@@ -3,7 +3,6 @@ import AppKit
 import Combine
 import ServiceManagement
 
-
 /// Runtime status of a monitored app shown in the UI.
 struct AppStatus {
     enum State: String {

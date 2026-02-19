@@ -64,7 +64,6 @@ final class MonitorEngine {
         return dict
     }
 
-    // swiftlint:disable:next cyclomatic_complexity
     private func evaluate(
         entry: AppEntry,
         runningByBundleID: [String: NSRunningApplication],
