@@ -1,0 +1,60 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  release:
+    name: Lint, Build & Release
+    runs-on: macos-latest
+
+    permissions:
+      contents: write   # required to create/update GitHub Releases
+
+    steps:
+      # ── 1. Source ────────────────────────────────────────────────────────────
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ── 2. Lint ──────────────────────────────────────────────────────────────
+      - name: Install SwiftLint
+        run: brew install swiftlint
+
+      - name: Run SwiftLint
+        run: swiftlint lint --strict Sources/
+
+      # ── 3. Build DMG ─────────────────────────────────────────────────────────
+      - name: Build DMG
+        working-directory: ${{ github.workspace }}
+        run: make dmg
+
+      # ── 4. Extract version from Makefile ─────────────────────────────────────
+      - name: Get release metadata
+        id: meta
+        run: |
+          VERSION=$(grep -E '^VERSION\s*=' Makefile | head -1 | awk -F'=' '{print $2}' | tr -d ' ')
+          echo "version=$VERSION"         >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION"            >> "$GITHUB_OUTPUT"
+          echo "dmg=DockQuit-$VERSION.dmg" >> "$GITHUB_OUTPUT"
+
+      # ── 5. Publish to GitHub Releases ────────────────────────────────────────
+      - name: Create / Update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "DockQuit ${{ steps.meta.outputs.version }}"
+          body: |
+            ## DockQuit ${{ steps.meta.outputs.version }}
+
+            ### Install
+            1. Download `DockQuit-${{ steps.meta.outputs.version }}.dmg` below
+            2. Open the DMG and drag **DockQuit** to your **Applications** folder
+            3. Launch DockQuit and grant **Accessibility** permission when prompted
+
+            ---
+            Built from commit ${{ github.sha }} on `main`.
+          files: ${{ steps.meta.outputs.dmg }}
+          make_latest: true
+          # Overwrite the release if the same version tag already exists
+          prerelease: false
